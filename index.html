@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10152b">
+  <title>Postkasse Runner</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    :root {
+      color-scheme: dark;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #10152b;
+      color: #fff;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px 16px 36px;
+      text-align: center;
+      background: radial-gradient(ellipse at top, #202c52 0, #10152b 60%);
+    }
+
+    h1 {
+      margin: 8px 0;
+      color: #ffcc00;
+      font-size: clamp(1.8rem, 6vw, 2.7rem);
+      text-shadow: 0 0 15px #ff8c00;
+    }
+
+    .intro, .help { color: #d7def5; }
+    .intro { margin: 8px 0 14px; }
+
+    #info {
+      margin: 10px;
+      color: #ffdf57;
+      font-size: 1.35rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #spil {
+      position: relative;
+      width: min(360px, calc(100vw - 32px));
+      height: min(540px, calc((100vw - 32px) * 1.5));
+      min-height: 420px;
+      margin: 0 auto;
+      overflow: hidden;
+      border: 5px solid white;
+      border-radius: 15px;
+      background: #348d48;
+      box-shadow: 0 12px 35px #0008;
+      isolation: isolate;
+    }
+
+    #vej {
+      position: absolute;
+      inset: 0 auto 0 45px;
+      width: 270px;
+      background: #444;
+    }
+
+    #streger {
+      position: absolute;
+      top: 0;
+      left: 175px;
+      width: 10px;
+      height: 100%;
+      background: repeating-linear-gradient(to bottom, white 0 35px, transparent 35px 70px);
+      animation: koer-vej .4s linear infinite;
+    }
+
+    @keyframes koer-vej {
+      to { background-position-y: 70px; }
+    }
+
+    #bil {
+      position: absolute;
+      z-index: 5;
+      bottom: 30px;
+      left: 145px;
+      font-size: 55px;
+      line-height: 1;
+      transition: left 100ms ease-out;
+      user-select: none;
+    }
+
+    .postkasse {
+      position: absolute;
+      z-index: 4;
+      font-size: 45px;
+      line-height: 1;
+      user-select: none;
+    }
+
+    #gameover {
+      position: absolute;
+      z-index: 10;
+      inset: 0;
+      display: none;
+      padding: 145px 16px 20px;
+      background: #000d;
+    }
+
+    #gameover h1 { font-size: 2rem; }
+    #gameover h2 { margin: 14px 0 24px; }
+
+    .controls { margin: 12px auto; }
+
+    button {
+      min-height: 48px;
+      margin: 5px;
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 12px;
+      background: #ff9f1c;
+      color: #171717;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:hover { background: #ffc04d; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+    .help { margin: 12px 0 0; font-size: .95rem; }
+
+    @media (max-width: 380px) {
+      #vej { left: 35px; width: calc(100% - 70px); }
+      #streger { left: calc(50% - 5px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>🚗 POSTKASSE RUNNER</h1>
+    <p class="intro">Hvor længe kan du undgå postkasserne?</p>
+    <div id="info" aria-live="polite">POINT: 0</div>
+
+    <div id="spil" role="application" aria-label="Postkasse Runner-spil">
+      <div id="vej" aria-hidden="true"></div>
+      <div id="streger" aria-hidden="true"></div>
+      <div id="bil" aria-label="Din bil">🚗</div>
+      <div id="gameover" aria-live="assertive">
+        <h1>💥 GAME OVER!</h1>
+        <h2 id="slutpoint">POINT: 0</h2>
+        <button type="button" onclick="startSpil()">PRØV IGEN</button>
+      </div>
+    </div>
+
+    <div class="controls" aria-label="Styring">
+      <button type="button" onclick="flyt(-1)" aria-label="Kør til venstre">⬅️ VENSTRE</button>
+      <button type="button" onclick="flyt(1)" aria-label="Kør til højre">HØJRE ➡️</button>
+    </div>
+    <button type="button" onclick="startSpil()">START SPIL 🚀</button>
+    <p class="help">Undgå de røde postkasser! Brug knapperne eller piletasterne på tastaturet.</p>
+  </main>
+
+  <script>
+    const bil = document.getElementById("bil");
+    const spil = document.getElementById("spil");
+    const info = document.getElementById("info");
+    const gameover = document.getElementById("gameover");
+    const slutpoint = document.getElementById("slutpoint");
+
+    let bane = 1;
+    let point = 0;
+    let fart = 180;
+    let aktiv = false;
+    let forhindringer = [];
+    let animation = 0;
+    let sidsteSpawn = 0;
+    let sidsteFrame = 0;
+    const baner = [75, 145, 215];
+
+    function tegnBil() {
+      bil.style.left = baner[bane] + "px";
+    }
+
+    function flyt(retning) {
+      if (!aktiv) return;
+      bane = Math.max(0, Math.min(2, bane + retning));
+      tegnBil();
+    }
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        flyt(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    });
+
+    function lavPostkasse() {
+      const kasse = document.createElement("div");
+      const baneNr = Math.floor(Math.random() * 3);
+      kasse.className = "postkasse";
+      kasse.textContent = "📮";
+      kasse.setAttribute("aria-hidden", "true");
+      kasse.style.left = baner[baneNr] + "px";
+      kasse.style.top = "-60px";
+      spil.appendChild(kasse);
+      forhindringer.push({ element: kasse, bane: baneNr, y: -60 });
+    }
+
+    function startSpil() {
+      cancelAnimationFrame(animation);
+      forhindringer.forEach(p => p.element.remove());
+      forhindringer = [];
+      gameover.style.display = "none";
+      point = 0;
+      fart = 180;
+      bane = 1;
+      aktiv = true;
+      sidsteSpawn = 0;
+      sidsteFrame = 0;
+      info.textContent = "POINT: 0";
+      tegnBil();
+      animation = requestAnimationFrame(spilLoop);
+    }
+
+    function spilLoop(tid) {
+      if (!aktiv) return;
+      const delta = sidsteFrame ? Math.min((tid - sidsteFrame) / 1000, 0.05) : 0;
+      sidsteFrame = tid;
+
+      if (!sidsteSpawn || tid - sidsteSpawn > 1100) {
+        lavPostkasse();
+        sidsteSpawn = tid;
+      }
+
+      for (let i = forhindringer.length - 1; i >= 0; i--) {
+        const p = forhindringer[i];
+        p.y += fart * delta;
+        p.element.style.top = p.y + "px";
+
+        // Sammenlign bilens bane med postkassens position ved bilen.
+        if (p.bane === bane && p.y > 410 && p.y < 500) {
+          slutSpil();
+          return;
+        }
+
+        if (p.y > spil.clientHeight) {
+          p.element.remove();
+          forhindringer.splice(i, 1);
+          point += 10;
+          info.textContent = "POINT: " + point;
+          fart = Math.min(540, 180 + point * 0.6);
+        }
+      }
+
+      animation = requestAnimationFrame(spilLoop);
+    }
+
+    function slutSpil() {
+      aktiv = false;
+      slutpoint.textContent = "POINT: " + point;
+      gameover.style.display = "block";
+    }
+
+    tegnBil();
+  </script>
+</body>
+</html>
